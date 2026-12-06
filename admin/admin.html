@@ -177,6 +177,25 @@
                 </div>
             </details>
 
+      
+        <div class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-900/5 p-5 sm:p-6">
+            <div class="flex items-center gap-2 mb-4">
+                <div class="w-8 h-8 rounded-lg bg-rose-50 flex items-center justify-center text-rose-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7h6M9 11h6M9 15h4"/><rect x="4" y="3" width="16" height="18" rx="2"/></svg>
+                </div>
+                <h2 class="text-base sm:text-lg font-bold text-slate-800">Hitung Denda Berdasarkan Nama</h2>
+            </div>
+            <p class="text-xs text-slate-400 -mt-2 mb-4">Denda dihitung otomatis dari tanggal Pulang s.d. Balik (kedua tanggal ikut dihitung): Kabur Rp30.000/hari, Izin lebih hari Rp10.000/hari kelebihan. Jika belum kembali, dihitung sementara sampai hari ini.</p>
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input id="hitungNamaInput" type="text" placeholder="Masukkan nama santri..." class="flex-1 border border-slate-200 bg-slate-50 rounded-xl px-3.5 py-2.5 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition">
+                <button id="hitungDendaBtn" class="inline-flex items-center justify-center gap-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold px-5 py-2.5 rounded-xl shadow-sm hover:shadow-md hover:from-indigo-500 hover:to-violet-500 active:scale-[0.99] transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+                    Hitung Denda
+                </button>
+            </div>
+            <div id="hitungDendaResult" class="mt-4 space-y-3"></div>
+        </div>
+
             <details id="rekapCard" class="bg-white rounded-2xl shadow-sm ring-1 ring-slate-900/5">
                 <summary class="flex items-center justify-between gap-3 p-5 sm:p-6 cursor-pointer select-none">
                     <div class="flex items-center gap-2">
@@ -858,6 +877,97 @@
             total.textContent = rows.length ? `${rows.length} santri · total sisa denda ${SU.rp(sisa)}` : '';
         }
         document.getElementById('rekapHanyaSisa').addEventListener('change', renderRekap);
+
+        // --- Hitung denda berdasarkan nama ---
+        function hitungDenda() {
+            const raw = document.getElementById('hitungNamaInput').value.trim();
+            const resultBox = document.getElementById('hitungDendaResult');
+
+            if (!raw) {
+                resultBox.innerHTML = '<p class="text-sm text-slate-400 text-center py-4">Masukkan nama santri terlebih dahulu.</p>';
+                return;
+            }
+
+            const matches = allSantriData.filter(s => SU.norm(s.nama).includes(SU.norm(raw)));
+
+            if (matches.length === 0) {
+                resultBox.innerHTML = `<p class="text-sm text-slate-400 text-center py-4">Tidak ditemukan santri dengan nama "<span class="font-semibold text-slate-500">${esc(raw)}</span>".</p>`;
+                return;
+            }
+
+            let totalDenda = 0;
+            let totalSisa = 0;
+            let belumBisaDihitung = 0;
+
+            const cardsHtml = matches.map(santri => {
+                const r = SU.hitungOtomatis(santri);
+                const b = SU.bayarInfo(santri);
+                if (r.ok) totalDenda += r.denda; else belumBisaDihitung++;
+                totalSisa += b.sisa;
+
+                const dendaBlock = r.ok
+                    ? `<p class="text-2xl font-extrabold text-rose-600">${SU.rp(r.denda)}</p>`
+                    : `<p class="text-lg font-bold text-slate-300">Belum bisa dihitung</p>`;
+
+                const tercatat = b.denda > 0 ? `
+                    <div class="grid grid-cols-3 gap-2 text-xs">
+                        <div class="bg-slate-50 rounded-lg px-2.5 py-2"><p class="text-slate-400">Tercatat</p><p class="font-semibold text-slate-700">${SU.rp(b.denda)}</p></div>
+                        <div class="bg-slate-50 rounded-lg px-2.5 py-2"><p class="text-slate-400">Terbayar</p><p class="font-semibold text-emerald-600">${SU.rp(b.terbayar)}</p></div>
+                        <div class="bg-slate-50 rounded-lg px-2.5 py-2"><p class="text-slate-400">Sisa</p><p class="font-semibold ${b.sisa > 0 ? 'text-rose-600' : 'text-slate-700'}">${SU.rp(b.sisa)}</p></div>
+                    </div>
+                    ${r.ok && !r.sementara && r.denda !== b.denda ? '<p class="text-[11px] text-amber-600">Hasil hitung berbeda dengan denda yang tercatat di data.</p>' : ''}` : '';
+
+                return `
+                    <div class="rounded-2xl border border-slate-100 p-4 sm:p-5 space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <p class="font-bold text-slate-800 text-base">${esc(santri.nama)}</p>
+                                <p class="text-xs text-slate-500 mt-0.5">${esc(santri.alamat) || '<span class="text-slate-300">Alamat belum diisi</span>'}</p>
+                            </div>
+                            ${SU.statusBadge(santri.kabur_izin)}
+                        </div>
+                        <div class="flex items-end justify-between gap-2 flex-wrap">
+                            <div>
+                                <p class="text-xs text-slate-400">${r.sementara ? 'Denda Sementara' : 'Jumlah Denda'}</p>
+                                ${dendaBlock}
+                            </div>
+                            <div class="text-right">${SU.bayarBadge(santri)}${SU.bayarDetail(santri)}</div>
+                        </div>
+                        <p class="text-xs text-slate-500 bg-slate-50 rounded-lg px-2.5 py-2">${esc(r.rincian)}</p>
+                        ${tercatat}
+                        <div class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-100">
+                            <div class="pt-2">
+                                <p class="text-slate-400">Pulang</p>
+                                <p class="font-semibold text-slate-700">${esc(SU.fmtTgl(santri.pulang)) || '-'}</p>
+                            </div>
+                            <div class="pt-2">
+                                <p class="text-slate-400">Balik</p>
+                                <p class="font-semibold text-slate-700">${esc(SU.fmtTgl(santri.balik)) || 'Belum kembali'}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            let totalHtml = '';
+            if (matches.length > 1) {
+                totalHtml = `
+                    <div class="rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white p-4 sm:p-5">
+                        <p class="text-xs text-indigo-100 font-medium">Total Denda &middot; ${matches.length} data cocok dengan "${esc(raw)}"</p>
+                        <p class="text-2xl sm:text-3xl font-extrabold mt-0.5">${SU.rp(totalDenda)}</p>
+                        <p class="text-xs text-indigo-100 mt-1">Sisa yang belum dibayar (menurut data tercatat): ${SU.rp(totalSisa)}</p>
+                        ${belumBisaDihitung > 0 ? `<p class="text-[11px] text-indigo-100 mt-1">*${belumBisaDihitung} data belum bisa dihitung (tanggal/status belum lengkap) &amp; tidak termasuk dalam total.</p>` : ''}
+                    </div>
+                `;
+            }
+
+            resultBox.innerHTML = totalHtml + cardsHtml;
+        }
+
+        document.getElementById('hitungDendaBtn').addEventListener('click', hitungDenda);
+        document.getElementById('hitungNamaInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') hitungDenda();
+        });
 
         // --- Uang masuk per bulan (dari riwayat pembayaran) ---
         function renderRekapBulan() {
